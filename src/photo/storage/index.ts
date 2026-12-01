@@ -8,58 +8,25 @@ import {
   getSignedUrlForUrl,
   getStorageUrlsForPrefix,
   uploadFileFromClient,
+  ClientUploadOptions,
 } from '@/platforms/storage';
 import { Photo } from '..';
 import { fetchBase64ImageFromUrl } from '@/utility/image';
+import {
+  getOptimizedFileName,
+  getOptimizedUrl,
+  OPTIMIZED_FILE_SIZES,
+  OptimizedSuffix,
+  PREFIX_PHOTO,
+} from './optimized';
 
-const PREFIX_PHOTO = 'photo';
+export { resolveOptimizedPhotoUrlForSize } from './optimized';
+
 const PREFIX_UPLOAD = 'upload';
 
 const EXTENSION_DEFAULT = 'jpg';
-const EXTENSION_OPTIMIZED = 'jpg';
-
-// For the time being, make compatible with `next/image` sizes
-const OPTIMIZED_FILE_SIZES = [{
-  suffix: 'sm',
-  size: 200,
-  quality: 90,
-}, {
-  suffix: 'md',
-  size: 640,
-  quality: 90,
-}, {
-  suffix: 'lg',
-  size: 1080,
-  quality: 80,
-}] as const satisfies {
-  suffix: string
-  size: NextImageSize
-  quality: number
-}[];
-
-type OptimizedSuffix = (typeof OPTIMIZED_FILE_SIZES)[number]['suffix'];
 
 const OPTIMIZED_SUFFIX_DEFAULT: OptimizedSuffix = 'md';
-
-const getOptimizedFileName = ({
-  fileNameBase,
-  suffix,
-}: {
-  fileNameBase: string
-  suffix: OptimizedSuffix
-}) =>
-  `${fileNameBase}-${suffix}.${EXTENSION_OPTIMIZED}`;
-
-const getOptimizedUrl =({
-  urlBase,
-  fileNameBase,
-  suffix,
-}: {
-  urlBase: string
-  fileNameBase: string
-  suffix: OptimizedSuffix
-}) =>
-  `${urlBase}/${getOptimizedFileName({ fileNameBase, suffix })}`;
 
 export const getOptimizedPhotoFileMeta = (fileNameBase: string) =>
   OPTIMIZED_FILE_SIZES.map(({ suffix, ...rest }) => ({
@@ -85,14 +52,16 @@ export const getStoragePhotoUrls = () =>
 export const uploadTempPhotoFromClient = (
   file: File | Blob,
   extension = EXTENSION_DEFAULT,
+  options?: ClientUploadOptions,
 ) =>
-  uploadFileFromClient(file, PREFIX_UPLOAD, extension);
+  uploadFileFromClient(file, PREFIX_UPLOAD, extension, true, options);
 
 export const uploadPhotoFromClient = (
   file: File | Blob,
   extension = EXTENSION_DEFAULT,
+  options?: ClientUploadOptions,
 ) =>
-  uploadFileFromClient(file, PREFIX_PHOTO, extension);
+  uploadFileFromClient(file, PREFIX_PHOTO, extension, true, options);
 
 const getSuffixFromNextImageSize = (nextSize: NextImageSize) =>
   OPTIMIZED_FILE_SIZES.find(({ size }) => size === nextSize)?.suffix
@@ -157,9 +126,9 @@ export const getDataUrlsForPhotos = async (
   optimizedSuffix: OptimizedSuffix,
   nextImageWidth: NextImageSize,
   addBypassSecret: boolean,
-): Promise<{ id: string, urlData: string }[]> =>
+): Promise<{ id: string, urlData: string }[] | undefined> =>
   Promise.all(photos
-    .map(async({ id, url }) => {
+    .map(async ({ id, url }) => {
       // Check for optimized image first
       const optimizedUrl = await getSignedUrlForUrl(
         getOptimizedPhotoUrlForSuffix(url, optimizedSuffix),
@@ -183,4 +152,4 @@ export const getDataUrlsForPhotos = async (
     .then(urls => urls.every(({ urlData }) => Boolean(urlData))
       ? urls as { id: string, urlData: string }[]
       // If any url is undefined, return an empty array
-      : []);
+      : undefined);
